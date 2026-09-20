@@ -217,9 +217,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Labari project-specific
-data/
-runs/
-checkpoints/
+# Labari project-specific (anchored to repo root: don't shadow src/labari/data/)
+/data/
+/runs/
+/checkpoints/
 *.ckpt
 
