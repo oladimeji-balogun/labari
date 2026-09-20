@@ -1,0 +1,71 @@
+# Shared defaults for every run. Layered under a configs/models/*.yaml file, which supplies
+# model.adapter and model.hf_id, then under any `dotted.key=value` CLI overrides.
+run_name: experiment
+seed: 42
+smoke: false
+smoke_rows: 64
+runs_dir: runs
+device: auto
+
+data:
+  data_dir: data/raw
+  train_file: train.csv
+  dev_file: dev.csv
+  test_file: test.csv
+  synthetic: false
+
+model:
+  max_source_tokens: 512
+  max_target_tokens: 48
+  precision: fp32
+  lora:
+    enabled: false
+    r: 8
+    alpha: 16
+    dropout: 0.05
+    target_modules: []
+
+train:
+  epochs: 3
+  learning_rate: 3e-4
+  batch_size: 8
+  grad_accum_steps: 4
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  optimizer: adamw
+  language_sampling_alpha: 1.0
+  train_on_dev: false
+  topic_loss_weight: 1.0
+
+decode:
+  num_beams: 4
+  max_new_tokens: 32
+  length_penalty: 1.0
+  no_repeat_ngram_size: 3
+  num_return_sequences: 1
+
+post:
+  topic:
+    bias_enabled: true
+    grid_limit: 1.5
+    grid_step: 0.25
+    passes: 2
+    shrink: 1.0
+    cv_folds: 5
+    min_fold_wins: 4
+  headline:
+    strip_task_prefix: true
+    drop_degenerate: true
+    length_quantiles: [0.01, 0.99]
+    mbr:
+      enabled: false
+      tokenizer: unicode_word
+    truncate_words: null
+    fallback_max_words: 12
+    fallback_min_words: 4
+    unicode_form: null
+
+eval:
+  rouge_tokenizers: [rouge_default, unicode_word]
+  bertscore_model: xlm-roberta-base
+  bertscore_batch_size: 32
