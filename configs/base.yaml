@@ -13,9 +13,13 @@ data:
   dev_file: dev.csv
   test_file: test.csv
   synthetic: false
+  # The real Kaggle download has no separate dev.csv; set true to carve dev out of train.csv
+  # via a language+label stratified split instead (dev_file is then ignored).
+  derive_dev_from_train: false
+  dev_fraction: 0.15
 
 model:
-  max_source_tokens: 512
+  max_source_tokens: 768
   max_target_tokens: 48
   precision: fp32
   lora:

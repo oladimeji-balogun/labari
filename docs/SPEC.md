@@ -59,6 +59,8 @@ Files (provided on the Kaggle page, do not download MasakhaNEWS yourself): `trai
 
 Hausa is about 37 percent of the test set. Pooled scoring means larger languages weigh more, so do not over-rebalance in favour of small languages.
 
+**M2 correction**: the actual Kaggle download (`dsn-bootcamp-hackathon-2026-llm-agent-track.zip`) contains only `train.csv` (6,068 rows, matching the "All four" row above exactly) and `test.csv` (1,743 rows, also matching) — there is no separate `dev.csv`. Real column names also differ from the above: `train.csv` is `category, headline, text, url, id, split, lang` and `test.csv` is `id, lang, text` (`category`↔`label`, `lang`↔`language`; `url` and `split` are unused, `split` is constant `"train"` for every row). We derive our own dev set from `train.csv` via a language+label stratified split (`data.derive_dev_from_train`, `data.dev_fraction`), rather than reading a provided one. See D15-D18 in the decision log.
+
 ### 1.4 Rules and what each one forces in the design
 
 | # | Rule (from the brief) | Design consequence |
@@ -279,9 +281,11 @@ Implementation notes: PyYAML reads `3e-4` as a string, so numeric coercion from 
 | `data.data_dir` | str, "data/raw" | Overridden by `locate` on Kaggle |
 | `data.train_file`, `dev_file`, `test_file` | str | train.csv, dev.csv, test.csv |
 | `data.synthetic` | bool, false | Generate and use the synthetic dataset |
+| `data.derive_dev_from_train` | bool, false | The real Kaggle download has no dev.csv; when true, dev is carved out of train via a language+label stratified split (`dev_file` is then ignored) |
+| `data.dev_fraction` | float, 0.15 | Fraction of train held out as dev when `derive_dev_from_train` is true |
 | `model.adapter` | seq2seq or causal_lora | Registry key |
 | `model.hf_id` | str | Hub id of the backbone |
-| `model.max_source_tokens` | int, 512 | Article truncation |
+| `model.max_source_tokens` | int, 768 | Article truncation. Raised from an initial guess of 512 after the M2 audit of real data showed median article length of ~300-360 words per language before tokenization |
 | `model.max_target_tokens` | int, 48 | Headline truncation |
 | `model.precision` | fp32, fp16, bf16; default fp32 | See section 3.3 |
 | `model.lora.enabled`, `r`, `alpha`, `dropout`, `target_modules` | bool, int, int, float, list | LoRA settings |
@@ -776,10 +780,10 @@ Each milestone lists what Dimeji builds, acceptance criteria, and what to bring 
 | Q3 | Which multilingual BERTScore backbone? | Data | Same probe; compare candidate backbones locally |
 | Q4 | Does the grading environment have internet, and can the notebook install packages? | Organisers | Ask on the competition page before M3 |
 | Q5 | Is a two-model design (classifier plus generator) allowed if total parameters stay under 1B? | Organisers | Ask before considering it |
-| Q6 | Are reference headlines NFC or NFD? | Audit | M2 |
+| Q6 | Are reference headlines NFC or NFD? | Audit | **Resolved (M2)**: ~98-99% of train/dev/test text and headlines are already NFC. `post.headline.unicode_form` stays `null` |
 | Q7 | Current Kaggle session limit and weekly GPU quota | Dimeji | Check in the Kaggle UI before planning M5 |
 | Q8 | What tolerance for non-identical reruns? | Organisers | Ask after the determinism check |
-| Q9 | Exact language column values and data path on Kaggle | Data | M2 |
+| Q9 | Exact language column values and data path on Kaggle | Data | **Resolved (M2)**: values are `hau`, `ibo`, `pcm`, `yor`. Real column names are `category`/`lang`, not `label`/`language`; renamed on read (`KAGGLE_COLUMN_RENAME`) |
 | Q10 | Daily submission limit | Dimeji | Kaggle page |
 | Q11 | Verified Hub ids, licences and parameter counts for candidates | Dimeji | Model cards, start of M3 |
 
@@ -817,6 +821,10 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | D12 | CSVs are read as strings with NA parsing off | Proposed |
 | D13 | Tooling: uv, ruff, pytest, pre-commit; `labari` CLI with positional configs and `key=value` overrides | Proposed |
 | D14 | Bias tuning and other dev-tuned post-processing are guarded by cross-fitting | Proposed |
+| D15 | The real Kaggle download has no dev.csv; dev is derived from train.csv via a language+label stratified split (`data.derive_dev_from_train`, `data.dev_fraction=0.15`), so every real (language, label) combination is represented in both halves wherever the source data has enough rows for it | Agreed |
+| D16 | Real competition CSVs use `category`/`lang` column names; renamed to our canonical `label`/`language` on read (`KAGGLE_COLUMN_RENAME`) so nothing else in the codebase needs to know about the raw naming | Agreed |
+| D17 | `model.max_source_tokens` default raised from 512 to 768 after the M2 audit showed median article length of ~300-360 words per language before tokenization; still a knob to sweep in the M3 bake-off, not a final value | Agreed |
+| D18 | `model.adapter`/`model.hf_id` have no required default in `Config`; they're only validated when actually set, since `labari baseline` needs no model at all. A real backbone requirement is enforced later, by the adapter registry (M3) | Agreed |
 
 ## 16. Appendices
 

@@ -58,7 +58,7 @@ class ModelConfig:
     # layers are still being merged; `Config.__post_init__` rejects a `None` value.
     adapter: str | None = None
     hf_id: str | None = None
-    max_source_tokens: int = 512
+    max_source_tokens: int = 768
     max_target_tokens: int = 48
     precision: str = "fp32"
     lora: LoraConfig = field(default_factory=LoraConfig)

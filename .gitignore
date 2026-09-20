@@ -223,3 +223,6 @@ __marimo__/
 /checkpoints/
 *.ckpt
 
+# Downloaded competition data: never commit the raw Kaggle archive
+/*.zip
+
