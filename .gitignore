@@ -216,3 +216,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Labari project-specific
+data/
+runs/
+checkpoints/
+*.ckpt
+
