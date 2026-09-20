@@ -16,7 +16,7 @@ from labari.constants import (
     TEST_COLUMNS,
     TOPIC_ID_SUFFIX,
 )
-from labari.data.loading import read_split
+from labari.data.loading import KAGGLE_COLUMN_RENAME, read_split
 
 
 class SubmissionError(Exception):
@@ -89,8 +89,11 @@ def validate_submission(sub: pd.DataFrame, test: pd.DataFrame) -> list[str]:
 
 def validate_file(submission_path: str | Path, test_path: str | Path) -> list[str]:
     """Validate a submission CSV exactly as a grader would read it: every column as a string,
-    NA parsing disabled (so a literal "NA" headline stays text, not missing).
+    NA parsing disabled (so a literal "NA" headline stays text, not missing). `test_path` is
+    read with the same real-competition-CSV column rename `load_splits` uses, so this also
+    works directly against the actual `test.csv` (columns `id, lang, text`), not just our own
+    canonical-schema fixtures.
     """
     sub = pd.read_csv(submission_path, dtype=str, keep_default_na=False, na_filter=False)
-    test = read_split(test_path, TEST_COLUMNS)
+    test = read_split(test_path, TEST_COLUMNS, rename=KAGGLE_COLUMN_RENAME)
     return validate_submission(sub, test)

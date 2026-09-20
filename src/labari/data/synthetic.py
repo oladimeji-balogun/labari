@@ -71,7 +71,9 @@ def _generate_rows(
                 "label": label,
             }
         )
-    return pd.DataFrame(rows)
+    # Explicit columns so a `count=0` split still has the right shape to concatenate and
+    # column-select, instead of coming back with no columns at all.
+    return pd.DataFrame(rows, columns=["id", "language", "text", "headline", "label"])
 
 
 def write_synthetic_dataset(

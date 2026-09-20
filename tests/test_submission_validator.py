@@ -86,3 +86,18 @@ def test_validate_file_reads_like_a_grader(tmp_path) -> None:
     sub_path = tmp_path / "submission.csv"
     _valid_submission().to_csv(sub_path, index=False)
     assert validate_file(sub_path, test_path) == []
+
+
+def test_validate_file_reads_the_real_kaggle_test_csv_column_names(tmp_path) -> None:
+    # The real test.csv uses `lang`, not `language`; validate_file must handle it directly.
+    test_path = tmp_path / "test.csv"
+    test_path.write_text("id,lang,text\nhau_0001,hau,some text\nibo_0002,ibo,other text\n")
+    sub = pd.DataFrame(
+        {
+            "id": ["hau_0001_topic", "hau_0001_headline", "ibo_0002_topic", "ibo_0002_headline"],
+            "prediction": ["business", "headline one", "sports", "headline two"],
+        }
+    )
+    sub_path = tmp_path / "submission.csv"
+    sub.to_csv(sub_path, index=False)
+    assert validate_file(sub_path, test_path) == []

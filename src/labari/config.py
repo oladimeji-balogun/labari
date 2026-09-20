@@ -36,6 +36,10 @@ class DataConfig:
     dev_file: str = "dev.csv"
     test_file: str = "test.csv"
     synthetic: bool = False
+    # The real Kaggle download ships no separate dev file: when set, dev is instead carved
+    # out of train.csv via a stratified split (`dev_file` is then ignored).
+    derive_dev_from_train: bool = False
+    dev_fraction: float = 0.15
 
 
 @dataclass(frozen=True)
@@ -151,6 +155,7 @@ class Config:
             f"device: must be one of {_VALID_DEVICES}, got {self.device!r}",
         )
         _require(self.smoke_rows > 0, "smoke_rows: must be positive")
+        _require(0 < self.data.dev_fraction < 1, "data.dev_fraction: must be in (0, 1)")
 
         # `model.adapter`/`model.hf_id` are not required here: `labari baseline` needs no
         # model at all. Whatever actually needs a real backbone (the adapter registry, from

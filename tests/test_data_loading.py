@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from labari.config import Config, DataConfig, ModelConfig
@@ -9,6 +10,7 @@ from labari.data.loading import (
     apply_smoke,
     load_splits,
     read_split,
+    stratified_train_dev_split,
     subsample_stratified,
 )
 from labari.data.synthetic import write_synthetic_dataset
@@ -191,3 +193,84 @@ def test_load_splits_reads_from_disk_when_not_synthetic(tmp_path: Path) -> None:
     splits = load_splits(data_config)
     assert len(splits.train) > 0
     assert len(splits.test) > 0
+
+
+def test_read_split_renames_real_kaggle_columns(tmp_path: Path) -> None:
+    csv = _write_csv(
+        tmp_path,
+        "train.csv",
+        "category,headline,text,url,id,split,lang\n"
+        "business,some headline,some text,http://example.com,hau_0001,train,hau\n",
+    )
+    frame = read_split(csv, TRAIN_DEV_COLUMNS, rename={"category": "label", "lang": "language"})
+    assert list(frame.columns) == list(TRAIN_DEV_COLUMNS)
+    assert frame.loc[0, "language"] == "hau"
+    assert frame.loc[0, "label"] == "business"
+
+
+def test_load_splits_derives_dev_from_train_when_no_dev_file(tmp_path: Path) -> None:
+    write_synthetic_dataset(tmp_path, seed=0, sizes={"train": 80, "dev": 8, "test": 8})
+    (tmp_path / "dev.csv").unlink()  # simulate the real download: no dev.csv at all
+    data_config = DataConfig(data_dir=str(tmp_path), derive_dev_from_train=True, dev_fraction=0.2)
+    splits = load_splits(data_config, seed=0)
+    assert len(splits.dev) > 0
+    assert len(splits.train) > 0
+    assert set(splits.train["id"]).isdisjoint(set(splits.dev["id"]))
+
+
+def test_stratified_train_dev_split_partitions_every_row() -> None:
+    df = pd.DataFrame(
+        {
+            "id": [f"r{i}" for i in range(40)],
+            "language": (["hausa"] * 20) + (["yoruba"] * 20),
+            "label": (["business"] * 10 + ["sports"] * 10) * 2,
+        }
+    )
+    train, dev = stratified_train_dev_split(df, dev_fraction=0.25, seed=0)
+    assert len(train) + len(dev) == len(df)
+    assert set(train["id"]).isdisjoint(set(dev["id"]))
+    assert set(train["id"]) | set(dev["id"]) == set(df["id"])
+
+
+def test_stratified_train_dev_split_keeps_every_combination_in_train_and_dev() -> None:
+    df = pd.DataFrame(
+        {
+            "id": [f"r{i}" for i in range(80)],
+            "language": (["hausa"] * 40) + (["yoruba"] * 40),
+            "label": (["business"] * 20 + ["sports"] * 20) * 2,
+        }
+    )
+    train, dev = stratified_train_dev_split(df, dev_fraction=0.25, seed=0)
+    for language in ("hausa", "yoruba"):
+        for label in ("business", "sports"):
+            assert ((train["language"] == language) & (train["label"] == label)).any()
+            assert ((dev["language"] == language) & (dev["label"] == label)).any()
+
+
+def test_stratified_train_dev_split_is_deterministic_per_seed() -> None:
+    df = pd.DataFrame(
+        {
+            "id": [f"r{i}" for i in range(40)],
+            "language": ["hausa"] * 40,
+            "label": ["business"] * 40,
+        }
+    )
+    train_a, dev_a = stratified_train_dev_split(df, dev_fraction=0.25, seed=3)
+    train_b, dev_b = stratified_train_dev_split(df, dev_fraction=0.25, seed=3)
+    assert list(dev_a["id"]) == list(dev_b["id"])
+    assert list(train_a["id"]) == list(train_b["id"])
+
+
+def test_stratified_train_dev_split_invalid_fraction_raises() -> None:
+    df = pd.DataFrame({"id": ["r0"], "language": ["hausa"], "label": ["business"]})
+    with pytest.raises(ValueError):
+        stratified_train_dev_split(df, dev_fraction=0.0, seed=0)
+    with pytest.raises(ValueError):
+        stratified_train_dev_split(df, dev_fraction=1.0, seed=0)
+
+
+def test_stratified_train_dev_split_tiny_combination_stays_in_train() -> None:
+    df = pd.DataFrame({"id": ["r0"], "language": ["hausa"], "label": ["business"]})
+    train, dev = stratified_train_dev_split(df, dev_fraction=0.15, seed=0)
+    assert len(train) == 1
+    assert len(dev) == 0

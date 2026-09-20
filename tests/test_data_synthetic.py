@@ -65,3 +65,10 @@ def test_sizes_are_split_evenly_across_languages(tmp_path: Path) -> None:
         "pidgin": 2,
         "yoruba": 2,
     }
+
+
+def test_a_zero_size_split_still_produces_a_well_formed_empty_csv(tmp_path: Path) -> None:
+    write_synthetic_dataset(tmp_path, seed=0, sizes={"train": 8, "dev": 0, "test": 4})
+    dev = pd.read_csv(tmp_path / "dev.csv", dtype=str)
+    assert list(dev.columns) == list(TRAIN_DEV_COLUMNS)
+    assert len(dev) == 0
