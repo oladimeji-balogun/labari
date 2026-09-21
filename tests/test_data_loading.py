@@ -274,3 +274,28 @@ def test_stratified_train_dev_split_tiny_combination_stays_in_train() -> None:
     train, dev = stratified_train_dev_split(df, dev_fraction=0.15, seed=0)
     assert len(train) == 1
     assert len(dev) == 0
+
+
+def test_load_splits_falls_back_to_locate_when_data_dir_is_wrong(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Simulates Kaggle: data.data_dir points nowhere useful, but the real files sit under a
+    # locate_data_dir default candidate (here "." after chdir, standing in for
+    # /kaggle/input/<slug>). load_splits should find them without any override.
+    write_synthetic_dataset(tmp_path, seed=0)
+    monkeypatch.chdir(tmp_path)
+    data_config = DataConfig(data_dir="not/a/real/directory")
+    splits = load_splits(data_config)
+    assert len(splits.train) > 0
+    assert len(splits.test) > 0
+
+
+def test_load_splits_raises_data_error_when_nothing_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # chdir into an empty tmp_path so relative fallback candidates ("data/raw", ".") can't
+    # accidentally find this project's own real data/raw/ (from M2) and pass by coincidence.
+    monkeypatch.chdir(tmp_path)
+    data_config = DataConfig(data_dir=str(tmp_path / "nope"))
+    with pytest.raises(DataError):
+        load_splits(data_config)

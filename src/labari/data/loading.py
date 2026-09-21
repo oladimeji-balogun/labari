@@ -114,7 +114,7 @@ def load_splits(data_config: DataConfig, seed: int = 0) -> Splits:
                 test=read_split(tmp / "test.csv", TEST_COLUMNS),
             )
 
-    root = Path(data_config.data_dir)
+    root = _resolve_data_dir(data_config)
     test = read_split(root / data_config.test_file, TEST_COLUMNS, rename=KAGGLE_COLUMN_RENAME)
 
     if data_config.derive_dev_from_train:
@@ -131,6 +131,21 @@ def load_splits(data_config: DataConfig, seed: int = 0) -> Splits:
         dev=read_split(root / data_config.dev_file, TRAIN_DEV_COLUMNS, rename=KAGGLE_COLUMN_RENAME),
         test=test,
     )
+
+
+def _resolve_data_dir(data_config: DataConfig) -> Path:
+    """Resolve the directory actually holding the configured CSVs: `data_config.data_dir`
+    first, falling back to `locate_data_dir`'s defaults (e.g. `/kaggle/input/*`) if the
+    expected files aren't there. This is what makes `data.data_dir` not need to be set by
+    hand on Kaggle, matching its "overridden by locate" note in the config table (SPEC.md 6).
+    """
+    from labari.data.locate import DEFAULT_CANDIDATES, locate_data_dir
+
+    filenames = [data_config.train_file, data_config.test_file]
+    if not data_config.derive_dev_from_train:
+        filenames.append(data_config.dev_file)
+    candidates = [data_config.data_dir, *DEFAULT_CANDIDATES]
+    return locate_data_dir(candidates, filenames=filenames)
 
 
 def stratified_train_dev_split(

@@ -836,6 +836,7 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | D26 | Bug fix: both adapters hardcoded `torch.device("cpu")` instead of calling `pick_device(config)` (built in M1 specifically for this), so the M1 Max's MPS backend was never actually used. Fixed; `pick_device` also now sets `PYTORCH_ENABLE_MPS_FALLBACK=1` when it resolves to `"mps"`, per the section 3.2 policy | Agreed |
 | D27 | Added `protobuf` to the `train` extra: converting a raw SentencePiece tokenizer (as `castorini/afriteva_v2_base` ships) needs it, even with `sentencepiece` already installed. Found by actually running a real local fit against that backbone | Agreed |
 | D28 | Bug fix: `stage_evaluate` never actually computed BERTScore, so `gen_score`/`final_score` were always `null` regardless of config. Added `eval.compute_bertscore` (default `false`, since it's the slow part of evaluation) and wired it into a `_bertscore_fn` helper passed to the report builder; verified with a real `xlm-roberta-base` call | Agreed |
+| D29 | Bug fix: `load_splits` never actually called `locate_data_dir`, so the config table's documented "overridden by locate" promise for `data.data_dir` (section 6) was unimplemented -- `data.data_dir` had to be set by hand even on Kaggle. Fixed via a `_resolve_data_dir` helper (local import, to avoid a circular import with `locate.py`) that falls back to `locate_data_dir`'s defaults (including `/kaggle/input/*`) when the configured directory doesn't have the expected files | Agreed |
 
 ## 16. Appendices
 
