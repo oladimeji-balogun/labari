@@ -146,6 +146,13 @@ class Config:
     smoke_rows: int = 64
     runs_dir: str = "runs"
     device: str = "auto"
+    # Pointers to a prior stage's output directory/file, for running tune/apply/evaluate/
+    # submit standalone (each needs the previous stage's output; none is required until the
+    # command that needs it actually runs -- see D20's model.checkpoint_path for the same
+    # pattern applied to predict).
+    signals_dir: str | None = None
+    post_params_path: str | None = None
+    predictions_dir: str | None = None
     data: DataConfig = field(default_factory=DataConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
     train: TrainConfig = field(default_factory=TrainConfig)

@@ -2,13 +2,22 @@
 
 Subcommands take config files as positional arguments and `dotted.key=value` overrides; no
 flags are needed. This is the only module allowed to print — everything below it uses
-`logging`. M1 implements `audit`, `baseline`, and `validate`; M3 adds `fit` and `predict`; the
-remaining stages (`tune`, `apply`, `evaluate`, `submit`) land in M4.
+`logging`. M1 implements `audit`, `baseline`, and `validate`; M3 adds `fit` and `predict`; M4
+adds `tune`, `apply`, `evaluate`, `submit`, and `run` (the generic pipeline).
 
-`fit` and `predict` need real backbones registered, which need torch -- but only when those
-specific commands run: they import `labari.models.seq2seq`/`causal_lora` lazily, inside their
-own functions, so this module itself (and `audit`/`baseline`/`validate`) stay importable
-without torch (SPEC.md 4.3).
+Every stage's actual logic lives in `labari.pipeline` as a `stage_<name>(config, run_dir)`
+function, shared between this module's single-stage commands (each makes its own fresh run
+directory) and `run_pipeline` (which chains several stages inside one run directory, skipping
+ones already done). `fit`/`predict` need real backbones registered, which need torch -- but
+only when those specific commands run: `stage_fit`/`stage_predict` import
+`labari.models.seq2seq`/`causal_lora` lazily, inside themselves, so this module (and every
+other command) stay importable without torch (SPEC.md 4.3).
+
+`tune`, `apply`, `evaluate`, and `submit`, run standalone, read the prior stage's output from
+a config field (`signals_dir`, `post_params_path`, `predictions_dir`) if set, or else from
+this command's own fresh run directory (which will be empty, so this only actually works
+standalone when the field is set) -- see `labari.pipeline` for the fallback rule each stage
+uses, which is what also lets `run` chain stages without repeating that config.
 """
 
 from __future__ import annotations
@@ -17,22 +26,28 @@ import argparse
 import logging
 import sys
 from collections.abc import Sequence
-
-import pandas as pd
+from pathlib import Path
 
 from labari.config import Config, ConfigError, load_config
-from labari.constants import ID_COLUMN, LANGUAGE_COLUMN, TEXT_COLUMN
-from labari.data.audit import audit_splits, format_audit
-from labari.data.loading import DataError, Splits, apply_smoke, load_splits
-from labari.metrics.report import evaluate_predictions
-from labari.models.registry import AdapterRegistryError, create_adapter
-from labari.signals import write_meta, write_signals
-from labari.submission.builder import build_submission, write_submission
+from labari.data.audit import format_audit
+from labari.data.loading import DataError
+from labari.models.registry import AdapterRegistryError
+from labari.pipeline import (
+    STAGES,
+    PipelineError,
+    run_pipeline,
+    stage_apply,
+    stage_audit,
+    stage_baseline,
+    stage_evaluate,
+    stage_fit,
+    stage_predict,
+    stage_submit,
+    stage_tune,
+)
+from labari.signals import SignalCacheError
 from labari.submission.validator import SubmissionError, validate_file
-from labari.tasks.headline import lead_fallback
-from labari.tasks.topic import majority_label
 from labari.utils.runs import RunDir
-from labari.utils.timing import timed
 
 logger = logging.getLogger(__name__)
 
@@ -49,127 +64,88 @@ def _load_config(args: Sequence[str]) -> Config:
     return load_config(paths, overrides)
 
 
+def _new_run_dir(config: Config) -> RunDir:
+    return RunDir.create(config.runs_dir, config.run_name, config.to_dict())
+
+
+def _smoke_warning(config: Config) -> None:
+    if config.smoke:
+        print(
+            "WARNING: smoke mode ran on a shrunken dataset. "
+            "This submission.csv must not be uploaded to the leaderboard."
+        )
+
+
 def _run_audit(args: Sequence[str]) -> int:
     config = _load_config(args)
-    splits = apply_smoke(load_splits(config.data, seed=config.seed), config)
-    report = audit_splits(splits)
-
-    run_dir = RunDir.create(config.runs_dir, config.run_name, config.to_dict())
-    run_dir.write_json("audit.json", report)
-
-    print(format_audit(report))
+    run_dir = _new_run_dir(config)
+    result = stage_audit(config, run_dir)
+    print(format_audit(result["report"]))
     print(f"\naudit written to {run_dir.resolve('audit.json')}")
     return 0
 
 
 def _run_baseline(args: Sequence[str]) -> int:
     config = _load_config(args)
-    splits = apply_smoke(load_splits(config.data, seed=config.seed), config)
-
-    majority = majority_label(list(splits.train["label"]))
-    fallback_min = config.post.headline.fallback_min_words
-    fallback_max = config.post.headline.fallback_max_words
-
-    def lead_headlines(texts: Sequence[str]) -> list[str]:
-        return [lead_fallback(text, fallback_min, fallback_max) for text in texts]
-
-    dev_topics = [majority] * len(splits.dev)
-    dev_headlines = lead_headlines(list(splits.dev["text"]))
-    report = evaluate_predictions(
-        splits.dev, dev_topics, dev_headlines, rouge_tokenizers=config.eval.rouge_tokenizers
-    )
-
-    test_topics = [majority] * len(splits.test)
-    test_headlines = lead_headlines(list(splits.test["text"]))
-    submission = build_submission(splits.test, test_topics, test_headlines)
-
-    run_dir = RunDir.create(config.runs_dir, config.run_name, config.to_dict())
-    run_dir.write_json("metrics.json", report.to_dict())
-    submission_path = run_dir.resolve("submission.csv")
-    write_submission(submission, submission_path, splits.test)
-
-    print(report.to_markdown())
-    print(f"\nsubmission written to {submission_path}")
-    if config.smoke:
-        print(
-            "WARNING: smoke mode ran on a shrunken dataset. "
-            "This submission.csv must not be uploaded to the leaderboard."
-        )
+    run_dir = _new_run_dir(config)
+    result = stage_baseline(config, run_dir)
+    print(result["report"].to_markdown())
+    print(f"\nsubmission written to {result['submission_path']}")
+    _smoke_warning(config)
     return 0
 
 
-def _train_and_dev_frames(
-    splits: Splits, config: Config
-) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-    """Per SPEC.md 7.6: `train_on_dev` appends dev to the training data and disables
-    dev-based monitoring (only used for the final run, with hyperparameters already frozen).
-    """
-    if config.train.train_on_dev:
-        return pd.concat([splits.train, splits.dev], ignore_index=True), None
-    return splits.train, splits.dev
-
-
 def _run_fit(args: Sequence[str]) -> int:
-    from labari.models import causal_lora, seq2seq  # noqa: F401  (registers the adapters)
-
     config = _load_config(args)
-    splits = apply_smoke(load_splits(config.data, seed=config.seed), config)
-    adapter = create_adapter(config, config.seed)
-    train_frame, dev_frame = _train_and_dev_frames(splits, config)
-
-    timings: dict[str, float] = {}
-    with timed("fit", timings):
-        adapter.fit(train_frame, dev=dev_frame)
-
-    run_dir = RunDir.create(config.runs_dir, config.run_name, config.to_dict())
-    checkpoint_path = run_dir.resolve("checkpoint")
-    adapter.save(checkpoint_path)
-    run_dir.write_json("training_log.json", adapter.training_log)
-    run_dir.write_json("timings.json", timings)
-
-    print(f"trained {adapter.name} ({adapter.num_parameters()} parameters)")
-    print(f"checkpoint written to {checkpoint_path}")
+    run_dir = _new_run_dir(config)
+    result = stage_fit(config, run_dir)
+    print(f"trained {result['adapter_name']} ({result['num_parameters']} parameters)")
+    print(f"checkpoint written to {result['checkpoint_path']}")
     return 0
 
 
 def _run_predict(args: Sequence[str]) -> int:
-    from labari.models import causal_lora, seq2seq  # noqa: F401  (registers the adapters)
-
     config = _load_config(args)
-    splits = apply_smoke(load_splits(config.data, seed=config.seed), config)
-    adapter = create_adapter(config, config.seed)
+    run_dir = _new_run_dir(config)
+    result = stage_predict(config, run_dir)
+    print(f"signals written to {result['signals_dir']}")
+    return 0
 
-    timings: dict[str, float] = {}
-    if config.model.checkpoint_path:
-        adapter.load(config.model.checkpoint_path)
-    else:
-        train_frame, dev_frame = _train_and_dev_frames(splits, config)
-        with timed("fit", timings):
-            adapter.fit(train_frame, dev=dev_frame)
 
-    run_dir = RunDir.create(config.runs_dir, config.run_name, config.to_dict())
-    signals_dir = run_dir.resolve("signals")
+def _run_tune(args: Sequence[str]) -> int:
+    config = _load_config(args)
+    run_dir = _new_run_dir(config)
+    result = stage_tune(config, run_dir)
+    for entry in result["post_params"]["ablation"]:
+        print(entry)
+    print(f"\nheadline options chosen: {result['post_params']['headline_options']}")
+    print(f"post_params written to {result['post_params_path']}")
+    return 0
 
-    for split_name, frame in (("dev", splits.dev), ("test", splits.test)):
-        with timed(f"predict_{split_name}", timings):
-            texts = list(frame[TEXT_COLUMN])
-            languages = list(frame[LANGUAGE_COLUMN])
-            topic_scores = adapter.score_topics(texts, languages)
-            headline_candidates = adapter.generate_headlines(texts, languages, config.decode)
-        ids = list(frame[ID_COLUMN])
-        write_signals(signals_dir, split_name, ids, topic_scores, headline_candidates)
 
-    write_meta(
-        signals_dir,
-        backbone_id=config.model.hf_id,
-        num_parameters=adapter.num_parameters(),
-        config=config,
-        decode=config.decode,
-        seed=config.seed,
-        timings=timings,
-    )
+def _run_apply(args: Sequence[str]) -> int:
+    config = _load_config(args)
+    run_dir = _new_run_dir(config)
+    stage_apply(config, run_dir)
+    print(f"predictions written to {run_dir.path}")
+    return 0
 
-    print(f"signals written to {signals_dir}")
+
+def _run_evaluate(args: Sequence[str]) -> int:
+    config = _load_config(args)
+    run_dir = _new_run_dir(config)
+    result = stage_evaluate(config, run_dir)
+    print(result["report"].to_markdown())
+    print(f"\nmetrics written to {result['metrics_path']}")
+    return 0
+
+
+def _run_submit(args: Sequence[str]) -> int:
+    config = _load_config(args)
+    run_dir = _new_run_dir(config)
+    result = stage_submit(config, run_dir)
+    print(f"submission written to {result['submission_path']}")
+    _smoke_warning(config)
     return 0
 
 
@@ -187,11 +163,41 @@ def _run_validate(args: Sequence[str]) -> int:
     return 0
 
 
+def _run_run(args: Sequence[str]) -> int:
+    """`labari run stages=<comma,separated,list> [resume=<run dir>] <config...>`: chains
+    stages inside one run directory via `run_pipeline`, skipping any whose outputs already
+    exist under an unchanged config. `resume=<run dir>` re-enters a previous `run`'s output
+    directory instead of starting a fresh one, which is what makes that skipping meaningful
+    from the CLI (SPEC.md 7.11).
+    """
+    stage_tokens = [a for a in args if a.startswith("stages=")]
+    if not stage_tokens:
+        print(
+            f"usage: labari run stages=<comma,separated,list from {list(STAGES)}> <config...>",
+            file=sys.stderr,
+        )
+        return 1
+    stages = [s for s in stage_tokens[-1].split("=", 1)[1].split(",") if s]
+    resume_tokens = [a for a in args if a.startswith("resume=")]
+    remaining = [a for a in args if not a.startswith("stages=") and not a.startswith("resume=")]
+
+    config = _load_config(remaining)
+    resume_dir = RunDir(Path(resume_tokens[-1].split("=", 1)[1])) if resume_tokens else None
+    run_dir = run_pipeline(config, stages, run_dir=resume_dir)
+    print(f"pipeline finished ({', '.join(stages)}); outputs in {run_dir.path}")
+    return 0
+
+
 _COMMANDS = {
     "audit": _run_audit,
     "baseline": _run_baseline,
     "fit": _run_fit,
     "predict": _run_predict,
+    "tune": _run_tune,
+    "apply": _run_apply,
+    "evaluate": _run_evaluate,
+    "submit": _run_submit,
+    "run": _run_run,
     "validate": _run_validate,
 }
 
@@ -210,7 +216,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         return _COMMANDS[parsed.command](parsed.args)
-    except (ConfigError, DataError, SubmissionError, AdapterRegistryError) as exc:
+    except (
+        ConfigError,
+        DataError,
+        SubmissionError,
+        AdapterRegistryError,
+        SignalCacheError,
+        PipelineError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
