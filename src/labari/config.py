@@ -62,6 +62,10 @@ class ModelConfig:
     max_target_tokens: int = 48
     precision: str = "fp32"
     lora: LoraConfig = field(default_factory=LoraConfig)
+    # When set, `labari predict` loads this checkpoint instead of training from scratch --
+    # lets post-processing be iterated on without retraining, ahead of the full idempotent
+    # `run_pipeline` orchestrator (M4).
+    checkpoint_path: str | None = None
 
 
 @dataclass(frozen=True)

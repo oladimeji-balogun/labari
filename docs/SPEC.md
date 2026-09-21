@@ -826,6 +826,7 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | D17 | `model.max_source_tokens` default raised from 512 to 768 after the M2 audit showed median article length of ~300-360 words per language before tokenization; still a knob to sweep in the M3 bake-off, not a final value | Agreed |
 | D18 | `model.adapter`/`model.hf_id` have no required default in `Config`; they're only validated when actually set, since `labari baseline` needs no model at all. A real backbone requirement is enforced later, by the adapter registry (M3) | Agreed |
 | D19 | `create_adapter(config, seed)` takes the full `Config`, not just `Config.model` as the interface table's parameter name suggests: `fit()` needs `Config.train`'s hyperparameters too. Same pattern as `apply_smoke(splits, config)` in the data layer | Agreed |
+| D20 | Added `model.checkpoint_path` (default null): when set, `labari predict` loads that checkpoint instead of training from scratch, letting post-processing be iterated on without retraining ahead of the full idempotent `run_pipeline` orchestrator (M4). Without it, `predict` trains internally before predicting, so `fit` and `predict` both work standalone from just a config | Agreed |
 
 ## 16. Appendices
 
