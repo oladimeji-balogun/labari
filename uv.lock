@@ -1424,6 +1424,7 @@ eval = [
 train = [
     { name = "accelerate" },
     { name = "peft" },
+    { name = "safetensors" },
     { name = "sentencepiece" },
     { name = "torch" },
     { name = "transformers" },
@@ -1448,6 +1449,7 @@ requires-dist = [
     { name = "peft", marker = "extra == 'train'", specifier = ">=0.11" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rouge-score", marker = "extra == 'eval'", specifier = ">=0.1.2" },
+    { name = "safetensors", marker = "extra == 'train'", specifier = ">=0.4" },
     { name = "sentencepiece", marker = "extra == 'train'", specifier = ">=0.2" },
     { name = "torch", marker = "extra == 'train'", specifier = ">=2.2" },
     { name = "transformers", marker = "extra == 'train'", specifier = ">=4.40" },
