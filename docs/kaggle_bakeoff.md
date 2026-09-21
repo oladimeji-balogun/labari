@@ -9,7 +9,9 @@ parameter count, then shorter runtime).
 1. Create a new Kaggle notebook.
 2. **Add data**: attach this competition's dataset as a notebook input (search for it under
    "Add Input"). Don't hard-code its path — `locate_data_dir` finds it automatically under
-   `/kaggle/input/*`.
+   `/kaggle/input/*` or `/kaggle/input/*/*` (a competition attached through Kaggle's current,
+   kagglehub-backed "Add Input" flow mounts one level deeper, at
+   `/kaggle/input/competitions/<slug>/`, than a plain dataset).
 3. **Settings**: Accelerator = GPU T4 x2 (or x1), Internet = On (needed to install the package
    and download backbone weights from the Hub; this is separate from whether the *final graded*
    notebook needs internet, which is still open question Q4).
@@ -27,8 +29,12 @@ parameter count, then shorter runtime).
    import torch
    from labari.data.locate import locate_data_dir
 
-   print("CUDA available:", torch.cuda.is_available(), torch.cuda.get_device_name(0))
-   print("data dir:", locate_data_dir())
+   print("CUDA available:", torch.cuda.is_available())
+   if torch.cuda.is_available():
+       print("GPU:", torch.cuda.get_device_name(0))
+   # The real download has no dev.csv (section 1.3's M2 correction), so only train/test are
+   # required here -- dev is derived from train at run time via derive_dev_from_train below.
+   print("data dir:", locate_data_dir(filenames=["train.csv", "test.csv"]))
    ```
 
 ## 2. Run each candidate
@@ -39,13 +45,17 @@ this cell per candidate, changing only the model config file and `run_name`:
 ```python
 !labari run stages=fit,predict,tune,apply,evaluate \
   configs/base.yaml configs/models/afriteva_v2_base.yaml \
+  data.derive_dev_from_train=true \
   train.epochs=3 \
   eval.compute_bertscore=true \
   runs_dir=/kaggle/working/runs run_name=bakeoff_afriteva
 ```
 
 (No need to pass `data.data_dir` — `load_splits` now falls back to `locate_data_dir`'s
-defaults, including `/kaggle/input/*`, automatically when the configured one isn't there.)
+defaults, including `/kaggle/input/*` and `/kaggle/input/*/*`, automatically when the
+configured one isn't there. `data.derive_dev_from_train=true` is required, though: the real
+download has no `dev.csv`, so without it every stage that needs a dev split fails with the
+same `DataError` the setup check above would hit if it asked for `dev.csv` too.)
 
 Candidate config files already in the repo (`configs/models/`):
 
