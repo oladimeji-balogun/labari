@@ -19,9 +19,9 @@ parameter count, then shorter runtime).
 
    ```python
    %cd /kaggle/working
-   !rm -rf /kaggle/working/labari
-   !git clone https://github.com/oladimeji-balogun/labari.git /kaggle/working/labari
-   %cd /kaggle/working/labari
+   !rm -rf /kaggle/working/labari_repo
+   !git clone https://github.com/oladimeji-balogun/labari.git /kaggle/working/labari_repo
+   %cd /kaggle/working/labari_repo
    %pip install -q -e ".[train,eval]"
    ```
 
@@ -31,24 +31,32 @@ parameter count, then shorter runtime).
    installs the Python package, not the config files sitting at the repo root, which is why
    `labari run configs/base.yaml ...` would otherwise fail with "config file not found".
    `%cd` changes the working directory for the rest of this notebook session, so every command
-   below assumes it's still `/kaggle/working/labari`. The `rm -rf` first is deliberate and
-   always safe to re-run: if a previous attempt was interrupted partway (e.g. by a kernel
-   restart), `/kaggle/working/labari` can be left with an incomplete checkout -- e.g. missing
-   `src/labari/data/` -- that then fails confusingly later with `ModuleNotFoundError: No
-   module named 'labari.data'` even though `import labari` itself succeeds. Always re-cloning
-   from scratch avoids ever silently reusing a broken checkout. The leading `%cd
-   /kaggle/working` matters too: if a previous cell already `%cd`'d into
-   `/kaggle/working/labari`, then `rm -rf`ing that same directory while still standing inside
-   it breaks the whole session's notion of "current directory" (every subsequent `!` and `%cd`
-   fails with a `getcwd`/`No such file or directory` error) -- moving out to a directory that
-   is never deleted, before deleting anything, avoids that.)
+   below assumes it's still `/kaggle/working/labari_repo`.
+
+   The clone directory is named `labari_repo`, not `labari`, deliberately: Kaggle notebooks
+   put `/kaggle/working` on `sys.path` by default (so you can `import` your own saved
+   scripts), and a clone directory literally named `labari` sitting directly under
+   `/kaggle/working` is then indistinguishable, to Python's import system, from an (empty,
+   broken) top-level `labari` package -- `import labari` resolves to that empty directory
+   instead of the real code nested inside it at `src/labari/`, and fails confusingly on any
+   submodule with `ModuleNotFoundError: No module named 'labari.data'` even though the bare
+   `import labari` line itself doesn't error.
+
+   The `rm -rf` first is deliberate and always safe to re-run: if a previous attempt was
+   interrupted partway (e.g. by a kernel restart), the clone directory can be left with an
+   incomplete checkout. The leading `%cd /kaggle/working` matters too: if a previous cell
+   already `%cd`'d into the directory about to be removed, `rm -rf`ing it while still standing
+   inside it breaks the whole session's notion of "current directory" (every subsequent `!`
+   and `%cd` then fails with a `getcwd`/"No such file or directory" error, recoverable only by
+   restarting the kernel) -- moving out to a directory that is never deleted, before deleting
+   anything, avoids that.)
 
    To pick up a code change pushed after this cell already ran, re-run this in a new cell
    instead of re-cloning:
 
    ```python
-   !git -C /kaggle/working/labari pull
-   %pip install -q -e "/kaggle/working/labari[train,eval]"
+   !git -C /kaggle/working/labari_repo pull
+   %pip install -q -e "/kaggle/working/labari_repo[train,eval]"
    ```
 
 5. Verify the GPU and data path are found:
