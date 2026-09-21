@@ -59,6 +59,15 @@ class TestCausalLoRAAdapterConformance(AdapterConformanceTests):
         return _make_tiny_adapter
 
 
+def test_device_follows_pick_device_not_hardcoded() -> None:
+    # See the identical test in test_models_seq2seq.py for why this compares against
+    # pick_device's own output rather than a hardcoded device name.
+    from labari.utils.device import pick_device
+
+    adapter = _make_tiny_adapter()
+    assert adapter.device == torch.device(pick_device(adapter.config))
+
+
 def test_num_parameters_and_trainable_parameters() -> None:
     adapter = _make_tiny_adapter()
     assert adapter.num_parameters() > 0

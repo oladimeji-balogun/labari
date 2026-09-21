@@ -612,7 +612,7 @@ Verify each Hub id, licence and parameter count on the model card before relying
 
 | Candidate | Type | Approx. size | Why consider it | Main risk |
 |---|---|---|---|---|
-| AfriTeVa V2 base | seq2seq | around 110M | Pretrained on African-language data including all four languages; tokenizer built for them; small and fast; wins the parameter tiebreak | Less general knowledge than larger models |
+| AfriTeVa V2 base | seq2seq | **428,850,432 (verified)** | Pretrained on African-language data including all four languages; tokenizer built for them; small and fast; wins the parameter tiebreak | Less general knowledge than larger models; the ~110M guess badly undercounted this: its 150K-token multilingual vocabulary makes the embedding matrix alone larger than a whole T5-small |
 | mT5-base | seq2seq | around 580M | Broad multilingual pretraining (covers Hausa, Igbo, Yoruba); Pidgin benefits from English | Big embedding matrix; needs float32 on T4 |
 | Qwen3-0.6B (or Qwen2.5-0.5B) with LoRA | decoder | around 0.5 to 0.6B | The "LLM" option; strong instruction following | Byte-level tokenization inflates Yoruba and Hausa; fp16 stability on T4 |
 | Optional: Gemma 3 270M, SmolLM2-360M | decoder | 270M to 360M | Small; large vocabularies | Limited coverage of these languages |
@@ -786,7 +786,7 @@ Each milestone lists what Dimeji builds, acceptance criteria, and what to bring 
 | Q8 | What tolerance for non-identical reruns? | Organisers | Ask after the determinism check |
 | Q9 | Exact language column values and data path on Kaggle | Data | **Resolved (M2)**: values are `hau`, `ibo`, `pcm`, `yor`. Real column names are `category`/`lang`, not `label`/`language`; renamed on read (`KAGGLE_COLUMN_RENAME`) |
 | Q10 | Daily submission limit | Dimeji | Kaggle page |
-| Q11 | Verified Hub ids, licences and parameter counts for candidates | Dimeji | Model cards, start of M3 |
+| Q11 | Verified Hub ids, licences and parameter counts for candidates | Dimeji | Model cards, start of M3. **Partially resolved**: `castorini/afriteva_v2_base` is the real Hub id, verified at 428,850,432 parameters (well under 1B). mT5-base and the Qwen candidates still need the same verification, plus licence checks for all three |
 
 ### 14.2 Risks
 
@@ -833,6 +833,8 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | D23 | The headline tuning ablation (SPEC.md 8.4) is sequential rather than a full grid search: raw top-1 -> cleaned -> filtered -> MBR (using the configured MBR tokenizer, not swept across all three) -> truncated (a single candidate cap, the pooled train p99 length), each kept only if it improves ROUGE-L under every configured tokenizer. Sweeping the MBR tokenizer choice itself is a deferred refinement | Agreed |
 | D24 | `run_pipeline(config, stages, run_dir=None)` takes an optional `run_dir` beyond the interface table's literal `(config, stages)`: without it, a fresh run directory is created (matching the notebook's always-from-scratch behaviour); given an existing one, previously-completed stages are skipped if their outputs exist and the run directory's stored config matches exactly. `labari run stages=... resume=<run dir>` exposes this from the CLI | Agreed |
 | D25 | Every CLI stage's logic (`stage_audit`, `stage_fit`, etc.) lives once in `pipeline.py` as `(config, run_dir) -> dict`, called both by `run_pipeline` and directly by each single-stage CLI command (which makes its own fresh run directory first) -- one implementation, not duplicated between the CLI and the orchestrator | Agreed |
+| D26 | Bug fix: both adapters hardcoded `torch.device("cpu")` instead of calling `pick_device(config)` (built in M1 specifically for this), so the M1 Max's MPS backend was never actually used. Fixed; `pick_device` also now sets `PYTORCH_ENABLE_MPS_FALLBACK=1` when it resolves to `"mps"`, per the section 3.2 policy | Agreed |
+| D27 | Added `protobuf` to the `train` extra: converting a raw SentencePiece tokenizer (as `castorini/afriteva_v2_base` ships) needs it, even with `sentencepiece` already installed. Found by actually running a real local fit against that backbone | Agreed |
 
 ## 16. Appendices
 

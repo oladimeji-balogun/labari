@@ -38,6 +38,7 @@ from labari.constants import (
 from labari.models.registry import register_adapter
 from labari.models.sampling import sample_training_order
 from labari.tasks.formatting import format_source
+from labari.utils.device import pick_device
 from labari.utils.seed import set_seed
 
 logger = logging.getLogger(__name__)
@@ -104,7 +105,7 @@ class CausalLoRAAdapter:
         self.model: PeftModel = get_peft_model(base_model, lora_config)
 
         self.name = f"causal_lora:{config.model.hf_id}"
-        self.device = torch.device("cpu")
+        self.device = torch.device(pick_device(config))
         self.model.to(self.device)
         self.training_log: list[dict[str, float]] = []
 

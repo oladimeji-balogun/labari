@@ -52,6 +52,19 @@ class TestSeq2SeqAdapterConformance(AdapterConformanceTests):
         return _make_tiny_adapter
 
 
+def test_device_follows_pick_device_not_hardcoded() -> None:
+    # Compares against pick_device's own output (rather than a hardcoded device name) so this
+    # passes on any machine, while still catching a regression to a hardcoded "cpu": on a
+    # machine where pick_device resolves to something else (e.g. this MPS-equipped Mac), a
+    # hardcoded adapter.device would disagree with it.
+    from labari.utils.device import pick_device
+
+    tokenizer, model = _tiny_tokenizer_and_model()
+    config = Config(model=ModelConfig(adapter="seq2seq", hf_id="tiny-test-t5"))
+    adapter = Seq2SeqAdapter(config, seed=0, tokenizer=tokenizer, model=model)
+    assert adapter.device == torch.device(pick_device(config))
+
+
 def test_num_parameters_is_positive() -> None:
     assert _make_tiny_adapter().num_parameters() > 0
 
