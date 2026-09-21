@@ -365,6 +365,26 @@ def run_pipeline(config: Config, stages: Sequence[str], run_dir: RunDir | None =
             run_dir.write_json("meta.json", meta)
             _merge_timings(run_dir, timings)
             raise PipelineError(f"stage {stage_name!r} failed: {exc}") from exc
+        finally:
+            _release_gpu_memory()
 
     _merge_timings(run_dir, timings)
     return run_dir
+
+
+def _release_gpu_memory() -> None:
+    """Each of `fit`/`predict`/`evaluate` builds and drops its own model in this same
+    process; without an explicit collection pass, a model's GPU memory can outlive its stage
+    (e.g. via a reference cycle between an optimizer and the parameters it tracks), starving
+    the next stage. Found on a real Kaggle run: `predict` OOM'd immediately after a `fit` that
+    had otherwise finished cleanly, well under the GPU's capacity on its own.
+    """
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import labari.pipeline as pipeline_module
 from labari.config import Config, DataConfig, ModelConfig
 from labari.data.synthetic import write_synthetic_dataset
 from labari.pipeline import PipelineError, run_pipeline
@@ -99,6 +100,31 @@ def test_run_pipeline_rejects_an_unknown_stage(tmp_path: Path) -> None:
     config = _config(data_dir, tmp_path / "runs")
     with pytest.raises(ValueError, match="unknown stage"):
         run_pipeline(config, ["not_a_real_stage"])
+
+
+def test_run_pipeline_releases_gpu_memory_after_every_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each stage builds and drops its own model in this same process; without releasing GPU
+    # memory between them, a model's memory can outlive its stage (e.g. via a reference cycle
+    # between an optimizer and the parameters it tracks) and starve the next one -- found on a
+    # real Kaggle run where `predict` OOM'd right after a `fit` that had otherwise finished
+    # cleanly. This doesn't need a real GPU: it just confirms the release hook runs once per
+    # stage, including on failure.
+    calls: list[None] = []
+    monkeypatch.setattr(pipeline_module, "_release_gpu_memory", lambda: calls.append(None))
+
+    data_dir = tmp_path / "data"
+    write_synthetic_dataset(data_dir, seed=0)
+    config = _config(data_dir, tmp_path / "runs")
+
+    run_pipeline(config, ["audit", "baseline"])
+    assert len(calls) == 2
+
+    fresh_run_dir = RunDir.create(config.runs_dir, "fresh", {})
+    with pytest.raises(PipelineError):
+        run_pipeline(config, ["audit", "tune"], run_dir=fresh_run_dir)
+    assert len(calls) == 4  # audit succeeds, then tune fails -- both still release
 
 
 def test_run_pipeline_can_resume_an_existing_run_dir(tmp_path: Path) -> None:
