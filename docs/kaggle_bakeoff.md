@@ -63,6 +63,7 @@ this cell per candidate, changing only the model config file and `run_name`:
   configs/base.yaml configs/models/afriteva_v2_base.yaml \
   data.derive_dev_from_train=true \
   train.epochs=3 \
+  train.batch_size=2 train.grad_accum_steps=16 \
   eval.compute_bertscore=true \
   runs_dir=/kaggle/working/runs run_name=bakeoff_afriteva
 ```
@@ -72,6 +73,16 @@ defaults, including `/kaggle/input/*` and `/kaggle/input/*/*`, automatically whe
 configured one isn't there. `data.derive_dev_from_train=true` is required, though: the real
 download has no `dev.csv`, so without it every stage that needs a dev split fails with the
 same `DataError` the setup check above would hit if it asked for `dev.csv` too.)
+
+`train.batch_size=2 train.grad_accum_steps=16` (same effective batch size of 32 as the
+defaults `batch_size=8`/`grad_accum_steps=4`) is required on a T4: its 16 GB of dedicated VRAM
+is much tighter than the M1 Max's unified memory the defaults were tuned against, and full
+fp32 fine-tuning of a ~428M-parameter model at `batch_size=8`/`max_source_tokens=768` OOMs on
+a single T4. Keep this override identical across every candidate for a fair comparison; if a
+larger candidate (e.g. Qwen2.5-0.5B) still OOMs at `batch_size=2`, drop to `batch_size=1
+train.grad_accum_steps=32` for that candidate specifically (effective batch size unchanged),
+which SPEC.md section 9.3's protocol allows since only epochs, seed, and decoding need to
+match exactly.
 
 Candidate config files already in the repo (`configs/models/`):
 
