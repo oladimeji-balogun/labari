@@ -18,10 +18,26 @@ parameter count, then shorter runtime).
 4. First cell:
 
    ```python
-   %pip install -q "labari[train,eval] @ git+https://github.com/oladimeji-balogun/labari.git"
+   !git clone https://github.com/oladimeji-balogun/labari.git
+   %cd /kaggle/working/labari
+   %pip install -q -e ".[train,eval]"
    ```
 
-   (Requires the repo to be pushed to GitHub first — ask if it isn't yet.)
+   (Requires the repo to be pushed to GitHub first — ask if it isn't yet. Cloning the repo,
+   rather than `pip install`ing straight from a git URL, is what gets you `configs/base.yaml`
+   and `configs/models/*.yaml` as real files on disk — a plain `pip install git+...` only
+   installs the Python package, not the config files sitting at the repo root, which is why
+   `labari run configs/base.yaml ...` would otherwise fail with "config file not found".
+   `%cd` changes the working directory for the rest of this notebook session, so every command
+   below assumes it's still `/kaggle/working/labari`.)
+
+   To pick up a code change pushed after this cell already ran, re-run this in a new cell
+   instead of re-cloning:
+
+   ```python
+   !git -C /kaggle/working/labari pull
+   %pip install -q -e "/kaggle/working/labari[train,eval]"
+   ```
 
 5. Verify the GPU and data path are found:
 
