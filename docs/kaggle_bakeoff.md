@@ -18,7 +18,8 @@ parameter count, then shorter runtime).
 4. First cell:
 
    ```python
-   !git clone https://github.com/oladimeji-balogun/labari.git
+   !rm -rf /kaggle/working/labari
+   !git clone https://github.com/oladimeji-balogun/labari.git /kaggle/working/labari
    %cd /kaggle/working/labari
    %pip install -q -e ".[train,eval]"
    ```
@@ -29,7 +30,12 @@ parameter count, then shorter runtime).
    installs the Python package, not the config files sitting at the repo root, which is why
    `labari run configs/base.yaml ...` would otherwise fail with "config file not found".
    `%cd` changes the working directory for the rest of this notebook session, so every command
-   below assumes it's still `/kaggle/working/labari`.)
+   below assumes it's still `/kaggle/working/labari`. The `rm -rf` first is deliberate and
+   always safe to re-run: if a previous attempt was interrupted partway (e.g. by a kernel
+   restart), `/kaggle/working/labari` can be left with an incomplete checkout -- e.g. missing
+   `src/labari/data/` -- that then fails confusingly later with `ModuleNotFoundError: No
+   module named 'labari.data'` even though `import labari` itself succeeds. Always re-cloning
+   from scratch avoids ever silently reusing a broken checkout.)
 
    To pick up a code change pushed after this cell already ran, re-run this in a new cell
    instead of re-cloning:
