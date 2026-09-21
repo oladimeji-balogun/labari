@@ -825,6 +825,7 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | D16 | Real competition CSVs use `category`/`lang` column names; renamed to our canonical `label`/`language` on read (`KAGGLE_COLUMN_RENAME`) so nothing else in the codebase needs to know about the raw naming | Agreed |
 | D17 | `model.max_source_tokens` default raised from 512 to 768 after the M2 audit showed median article length of ~300-360 words per language before tokenization; still a knob to sweep in the M3 bake-off, not a final value | Agreed |
 | D18 | `model.adapter`/`model.hf_id` have no required default in `Config`; they're only validated when actually set, since `labari baseline` needs no model at all. A real backbone requirement is enforced later, by the adapter registry (M3) | Agreed |
+| D19 | `create_adapter(config, seed)` takes the full `Config`, not just `Config.model` as the interface table's parameter name suggests: `fit()` needs `Config.train`'s hyperparameters too. Same pattern as `apply_smoke(splits, config)` in the data layer | Agreed |
 
 ## 16. Appendices
 
