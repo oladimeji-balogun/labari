@@ -244,7 +244,8 @@ labari/
       causal_lora.py        decoder LLM with LoRA adapter
       sampling.py           language-aware training sampler
     signals.py              read and write the signal cache
-    pipeline.py             stage orchestration
+    postprocess.py          tune/apply orchestration: class-bias, length bounds, headline ablation (D21)
+    pipeline.py             stage orchestration (not yet built; see M4 in section 13)
     submission/
       builder.py            build and write the CSV
       validator.py          the submission contract
@@ -827,6 +828,8 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | D18 | `model.adapter`/`model.hf_id` have no required default in `Config`; they're only validated when actually set, since `labari baseline` needs no model at all. A real backbone requirement is enforced later, by the adapter registry (M3) | Agreed |
 | D19 | `create_adapter(config, seed)` takes the full `Config`, not just `Config.model` as the interface table's parameter name suggests: `fit()` needs `Config.train`'s hyperparameters too. Same pattern as `apply_smoke(splits, config)` in the data layer | Agreed |
 | D20 | Added `model.checkpoint_path` (default null): when set, `labari predict` loads that checkpoint instead of training from scratch, letting post-processing be iterated on without retraining ahead of the full idempotent `run_pipeline` orchestrator (M4). Without it, `predict` trains internally before predicting, so `fit` and `predict` both work standalone from just a config | Agreed |
+| D21 | The tune/apply orchestration logic (SPEC.md section 8) lives in a new top-level `postprocess.py`, not named in the original repo layout (section 5), since it ties together `tasks/topic.py` and `tasks/headline.py` and needs its own home | Agreed |
+| D23 | The headline tuning ablation (SPEC.md 8.4) is sequential rather than a full grid search: raw top-1 -> cleaned -> filtered -> MBR (using the configured MBR tokenizer, not swept across all three) -> truncated (a single candidate cap, the pooled train p99 length), each kept only if it improves ROUGE-L under every configured tokenizer. Sweeping the MBR tokenizer choice itself is a deferred refinement | Agreed |
 
 ## 16. Appendices
 
