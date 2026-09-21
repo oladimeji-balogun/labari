@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from labari.data.loading import DataError
-from labari.data.locate import locate_data_dir
+from labari.data.locate import DEFAULT_CANDIDATES, locate_data_dir
 from labari.data.synthetic import write_synthetic_dataset
 
 
@@ -28,6 +28,19 @@ def test_expands_glob_candidates(tmp_path: Path) -> None:
     data_dir = tmp_path / "input" / "some-competition"
     write_synthetic_dataset(data_dir, seed=0)
     found = locate_data_dir([str(tmp_path / "input" / "*")])
+    assert found == data_dir
+
+
+def test_default_candidates_find_a_competition_mounted_two_levels_deep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Kaggle's kagglehub-backed "Add Input" flow mounts a competition at
+    # /kaggle/input/competitions/<slug>/, one level deeper than a plain dataset.
+    data_dir = tmp_path / "input" / "competitions" / "dsn-bootcamp-hackathon-2026-llm-agent-track"
+    write_synthetic_dataset(data_dir, seed=0)
+    monkeypatch.chdir(tmp_path)
+    candidates = [c.replace("/kaggle/input", str(tmp_path / "input")) for c in DEFAULT_CANDIDATES]
+    found = locate_data_dir(candidates)
     assert found == data_dir
 
 

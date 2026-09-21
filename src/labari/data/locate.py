@@ -8,7 +8,15 @@ from pathlib import Path
 
 from labari.data.loading import DataError
 
-DEFAULT_CANDIDATES: tuple[str, ...] = ("data/raw", "/kaggle/input/*", ".")
+# A competition attached via Kaggle's newer kagglehub-backed "Add Input" flow mounts one
+# level deeper than a plain dataset: /kaggle/input/competitions/<slug>/, not
+# /kaggle/input/<slug>/ -- so both depths are searched, still without hard-coding a slug.
+DEFAULT_CANDIDATES: tuple[str, ...] = (
+    "data/raw",
+    "/kaggle/input/*",
+    "/kaggle/input/*/*",
+    ".",
+)
 
 
 def locate_data_dir(
