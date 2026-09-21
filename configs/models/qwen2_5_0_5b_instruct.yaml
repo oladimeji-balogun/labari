@@ -1,0 +1,12 @@
+# Hub id verified to exist and load (Q11); parameter count not yet verified locally.
+# Instruct variant chosen over the base Qwen2.5-0.5B so the zero-shot/few-shot baselines
+# (SPEC.md 9.2) have a real chance of following the prompt template at all.
+model:
+  adapter: causal_lora
+  hf_id: Qwen/Qwen2.5-0.5B-Instruct
+  lora:
+    enabled: true
+    r: 8
+    alpha: 16
+    dropout: 0.05
+    target_modules: [q_proj, v_proj]

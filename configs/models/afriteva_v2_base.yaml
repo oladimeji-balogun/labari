@@ -1,0 +1,4 @@
+# Verified Hub id and parameter count (SPEC.md 9.1, Q11): 428,850,432 parameters.
+model:
+  adapter: seq2seq
+  hf_id: castorini/afriteva_v2_base

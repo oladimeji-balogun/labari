@@ -1,0 +1,5 @@
+# Hub id verified to exist and load (Q11); parameter count not yet verified by loading full
+# weights locally (mT5-base is widely documented at ~580M -- confirm during the bake-off).
+model:
+  adapter: seq2seq
+  hf_id: google/mt5-base

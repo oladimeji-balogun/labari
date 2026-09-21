@@ -1,0 +1,103 @@
+# Running the backbone bake-off on Kaggle
+
+This is the M3 bake-off (SPEC.md section 9.3): compare candidate backbones on a real T4 GPU and
+pick one, using the tie-break rule in section 1.2 (higher pooled macro-F1, then smaller
+parameter count, then shorter runtime).
+
+## 1. One-time setup
+
+1. Create a new Kaggle notebook.
+2. **Add data**: attach this competition's dataset as a notebook input (search for it under
+   "Add Input"). Don't hard-code its path — `locate_data_dir` finds it automatically under
+   `/kaggle/input/*`.
+3. **Settings**: Accelerator = GPU T4 x2 (or x1), Internet = On (needed to install the package
+   and download backbone weights from the Hub; this is separate from whether the *final graded*
+   notebook needs internet, which is still open question Q4).
+4. First cell:
+
+   ```python
+   %pip install -q "labari[train,eval] @ git+https://github.com/oladimeji-balogun/labari.git"
+   ```
+
+   (Requires the repo to be pushed to GitHub first — ask if it isn't yet.)
+
+5. Verify the GPU and data path are found:
+
+   ```python
+   import torch
+   from labari.data.locate import locate_data_dir
+
+   print("CUDA available:", torch.cuda.is_available(), torch.cuda.get_device_name(0))
+   print("data dir:", locate_data_dir())
+   ```
+
+## 2. Run each candidate
+
+Same stratified sample, epochs, seed, and decoding across candidates (section 9.3). Repeat
+this cell per candidate, changing only the model config file and `run_name`:
+
+```python
+!labari run stages=fit,predict,tune,apply,evaluate \
+  configs/base.yaml configs/models/afriteva_v2_base.yaml \
+  train.epochs=3 \
+  eval.compute_bertscore=true \
+  runs_dir=/kaggle/working/runs run_name=bakeoff_afriteva
+```
+
+(No need to pass `data.data_dir` — `load_splits` now falls back to `locate_data_dir`'s
+defaults, including `/kaggle/input/*`, automatically when the configured one isn't there.)
+
+Candidate config files already in the repo (`configs/models/`):
+
+| File | Backbone | Verified Hub id | Parameters |
+|---|---|---|---|
+| `afriteva_v2_base.yaml` | AfriTeVa V2 base | `castorini/afriteva_v2_base` | 428,850,432 (verified) |
+| `mt5_base.yaml` | mT5-base | `google/mt5-base` | ~580M (not yet verified locally) |
+| `qwen2_5_0_5b_instruct.yaml` | Qwen2.5-0.5B-Instruct + LoRA | `Qwen/Qwen2.5-0.5B-Instruct` | not yet verified locally |
+
+Swap the second config file and `run_name` for each candidate. If time is tight, add
+`smoke=true smoke_rows=<n>` consistently across *all* candidates to subsample — the comparison
+stays fair as long as every candidate uses the same subsample size and seed, even though it's
+a smaller sample than the full dev set section 9.3 describes.
+
+## 3. Compare results
+
+```python
+import json
+from pathlib import Path
+
+rows = []
+for run_dir in sorted(Path("/kaggle/working/runs").glob("*bakeoff_*")):
+    meta = json.loads((run_dir / "signals" / "meta.json").read_text())
+    metrics = json.loads((run_dir / "metrics.json").read_text())
+    timings = json.loads((run_dir / "timings.json").read_text())
+    rows.append(
+        {
+            "run": run_dir.name,
+            "backbone": meta["backbone_id"],
+            "params": meta["num_parameters"],
+            "macro_f1": metrics["macro_f1"],
+            "rouge_l": metrics["rouge_l"],
+            "bertscore": metrics["bertscore"],
+            "final_score": metrics["final_score"],
+            "fit_seconds": timings.get("fit"),
+        }
+    )
+
+import pandas as pd
+
+pd.DataFrame(rows).sort_values("final_score", ascending=False)
+```
+
+Pick the backbone with the highest `final_score`; on a near-tie (within ~0.01, section 9.3),
+prefer the smaller `params` count, then the shorter `fit_seconds`.
+
+## 4. Notes
+
+- `eval.compute_bertscore=true` is off by default (it's the slow part of evaluation, section
+  8.4) — turn it on for the bake-off since section 9.3 wants it in the comparison.
+- Gemma 3 270M (an "optional" candidate per section 9.1) is gate-locked on the Hub and needs a
+  Hugging Face token plus accepting its license before it can be downloaded; not set up here.
+- mT5-base and Qwen2.5-0.5B-Instruct's exact parameter counts aren't verified yet (only that
+  their Hub ids exist and load) — `signals/meta.json`'s `num_parameters` from each bake-off run
+  is the real, authoritative number once you've actually run them.
