@@ -18,6 +18,7 @@ parameter count, then shorter runtime).
 4. First cell:
 
    ```python
+   %cd /kaggle/working
    !rm -rf /kaggle/working/labari
    !git clone https://github.com/oladimeji-balogun/labari.git /kaggle/working/labari
    %cd /kaggle/working/labari
@@ -35,7 +36,12 @@ parameter count, then shorter runtime).
    restart), `/kaggle/working/labari` can be left with an incomplete checkout -- e.g. missing
    `src/labari/data/` -- that then fails confusingly later with `ModuleNotFoundError: No
    module named 'labari.data'` even though `import labari` itself succeeds. Always re-cloning
-   from scratch avoids ever silently reusing a broken checkout.)
+   from scratch avoids ever silently reusing a broken checkout. The leading `%cd
+   /kaggle/working` matters too: if a previous cell already `%cd`'d into
+   `/kaggle/working/labari`, then `rm -rf`ing that same directory while still standing inside
+   it breaks the whole session's notion of "current directory" (every subsequent `!` and `%cd`
+   fails with a `getcwd`/`No such file or directory` error) -- moving out to a directory that
+   is never deleted, before deleting anything, avoids that.)
 
    To pick up a code change pushed after this cell already ran, re-run this in a new cell
    instead of re-cloning:
