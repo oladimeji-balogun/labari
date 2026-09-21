@@ -131,6 +131,9 @@ class EvalConfig:
     rouge_tokenizers: tuple[str, ...] = ("rouge_default", "unicode_word")
     bertscore_model: str = "xlm-roberta-base"
     bertscore_batch_size: int = 32
+    # Off by default: BERTScore is the slow part of evaluation (section 8.4 says to compute
+    # it "only for the few best configurations"), and needs the `eval` extra installed.
+    compute_bertscore: bool = False
 
 
 def _require(condition: bool, message: str) -> None:

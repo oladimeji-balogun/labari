@@ -237,6 +237,28 @@ def stage_apply(config: Config, run_dir: RunDir) -> dict[str, Any]:
     return {"predictions_paths": predictions_paths}
 
 
+def _bertscore_fn(config: Config) -> Callable[[Sequence[str], Sequence[str]], list[float]]:
+    """A `bertscore_fn` for `evaluate_predictions`, bound to `config.eval`'s backbone/batch
+    size and the resolved device. Imports `bert_score` (via `metrics.bertscore`) lazily, since
+    it's optional and the slow part of evaluation (SPEC.md 8.4).
+    """
+    from labari.metrics.bertscore import bertscore_f1
+    from labari.utils.device import pick_device
+
+    device = pick_device(config)
+
+    def scorer(predictions: Sequence[str], references: Sequence[str]) -> list[float]:
+        return bertscore_f1(
+            predictions,
+            references,
+            model_type=config.eval.bertscore_model,
+            batch_size=config.eval.bertscore_batch_size,
+            device=device,
+        )
+
+    return scorer
+
+
 def stage_evaluate(config: Config, run_dir: RunDir) -> dict[str, Any]:
     predictions_dir = config.predictions_dir or str(run_dir.path)
     predictions_by_id = _load_predictions(predictions_dir, "dev")
@@ -248,8 +270,13 @@ def stage_evaluate(config: Config, run_dir: RunDir) -> dict[str, Any]:
 
     dev_topics = [predictions_by_id[row_id]["topic"] for row_id in dev[ID_COLUMN]]
     dev_headlines = [predictions_by_id[row_id]["headline"] for row_id in dev[ID_COLUMN]]
+    bertscore_fn = _bertscore_fn(config) if config.eval.compute_bertscore else None
     report = evaluate_predictions(
-        dev, dev_topics, dev_headlines, rouge_tokenizers=config.eval.rouge_tokenizers
+        dev,
+        dev_topics,
+        dev_headlines,
+        rouge_tokenizers=config.eval.rouge_tokenizers,
+        bertscore_fn=bertscore_fn,
     )
     metrics_path = run_dir.write_json("metrics.json", report.to_dict())
     return {"report": report, "metrics_path": metrics_path}
