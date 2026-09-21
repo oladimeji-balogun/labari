@@ -55,3 +55,6 @@ select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slow: real, end-to-end checks (Hub downloads, notebook execution) -- run with `pytest -m slow` or omit `-m` to include them by default",
+]
