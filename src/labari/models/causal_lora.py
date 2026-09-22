@@ -173,35 +173,40 @@ class CausalLoRAAdapter:
         order = sorted(range(len(prompts)), key=lambda i: len(prompts[i]))
         sorted_prompts = [prompts[i] for i in order]
 
+        batch_size = self.config.train.batch_size
+        decoded: list[str] = []
         original_padding_side = self.tokenizer.padding_side
         self.tokenizer.padding_side = "left"
         try:
-            encoded = self.tokenizer(
-                sorted_prompts,
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=self.config.model.max_source_tokens,
-            ).to(self.device)
             with torch.no_grad():
-                generated = self.model.generate(
-                    input_ids=encoded.input_ids,
-                    attention_mask=encoded.attention_mask,
-                    num_beams=decode.num_beams,
-                    num_return_sequences=decode.num_return_sequences,
-                    max_new_tokens=decode.max_new_tokens,
-                    length_penalty=decode.length_penalty,
-                    no_repeat_ngram_size=decode.no_repeat_ngram_size,
-                    pad_token_id=self.tokenizer.pad_token_id,
-                )
+                for start in range(0, len(sorted_prompts), batch_size):
+                    chunk = sorted_prompts[start : start + batch_size]
+                    encoded = self.tokenizer(
+                        chunk,
+                        return_tensors="pt",
+                        padding=True,
+                        truncation=True,
+                        max_length=self.config.model.max_source_tokens,
+                    ).to(self.device)
+                    generated = self.model.generate(
+                        input_ids=encoded.input_ids,
+                        attention_mask=encoded.attention_mask,
+                        num_beams=decode.num_beams,
+                        num_return_sequences=decode.num_return_sequences,
+                        max_new_tokens=decode.max_new_tokens,
+                        length_penalty=decode.length_penalty,
+                        no_repeat_ngram_size=decode.no_repeat_ngram_size,
+                        pad_token_id=self.tokenizer.pad_token_id,
+                    )
+                    # Left padding means every row's prompt ends at the same column, so a
+                    # single slice isolates the newly generated continuation for this chunk.
+                    prompt_len = encoded.input_ids.shape[1]
+                    new_tokens = generated[:, prompt_len:]
+                    decoded.extend(
+                        self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
+                    )
         finally:
             self.tokenizer.padding_side = original_padding_side
-
-        # Left padding means every row's prompt ends at the same column, so a single slice
-        # isolates the newly generated continuation for the whole batch at once.
-        prompt_len = encoded.input_ids.shape[1]
-        new_tokens = generated[:, prompt_len:]
-        decoded = self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
 
         k = decode.num_return_sequences
         result: list[list[str]] = [[] for _ in prompts]

@@ -89,34 +89,42 @@ class Seq2SeqAdapter:
             return np.zeros((0, len(LABELS)), dtype=np.float32)
 
         self.model.eval()
-        sources = [
-            format_source(TASK_TOPIC, language, text)
-            for text, language in zip(texts, languages, strict=True)
-        ]
-        encoded = self.tokenizer(
-            sources,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-            max_length=self.config.model.max_source_tokens,
-        ).to(self.device)
-
-        n = len(texts)
-        scores = np.zeros((n, len(LABELS)), dtype=np.float32)
+        batch_size = self.config.train.batch_size
+        scores = np.zeros((len(texts), len(LABELS)), dtype=np.float32)
         with torch.no_grad():
-            encoder_outputs = self.model.get_encoder()(
-                input_ids=encoded.input_ids, attention_mask=encoded.attention_mask
-            )
-            for label_index, label_ids in enumerate(self._label_ids):
-                target_ids = label_ids.expand(n, -1).contiguous()
-                outputs = self.model(
-                    encoder_outputs=encoder_outputs,
-                    attention_mask=encoded.attention_mask,
-                    labels=target_ids,
+            for start in range(0, len(texts), batch_size):
+                chunk_texts = texts[start : start + batch_size]
+                chunk_languages = languages[start : start + batch_size]
+                sources = [
+                    format_source(TASK_TOPIC, language, text)
+                    for text, language in zip(chunk_texts, chunk_languages, strict=True)
+                ]
+                encoded = self.tokenizer(
+                    sources,
+                    return_tensors="pt",
+                    padding=True,
+                    truncation=True,
+                    max_length=self.config.model.max_source_tokens,
+                ).to(self.device)
+
+                n = len(chunk_texts)
+                encoder_outputs = self.model.get_encoder()(
+                    input_ids=encoded.input_ids, attention_mask=encoded.attention_mask
                 )
-                log_probs = torch.log_softmax(outputs.logits, dim=-1)
-                token_log_probs = torch.gather(log_probs, 2, target_ids.unsqueeze(-1)).squeeze(-1)
-                scores[:, label_index] = token_log_probs.sum(dim=-1).cpu().numpy()
+                for label_index, label_ids in enumerate(self._label_ids):
+                    target_ids = label_ids.expand(n, -1).contiguous()
+                    outputs = self.model(
+                        encoder_outputs=encoder_outputs,
+                        attention_mask=encoded.attention_mask,
+                        labels=target_ids,
+                    )
+                    log_probs = torch.log_softmax(outputs.logits, dim=-1)
+                    token_log_probs = torch.gather(log_probs, 2, target_ids.unsqueeze(-1)).squeeze(
+                        -1
+                    )
+                    scores[start : start + n, label_index] = (
+                        token_log_probs.sum(dim=-1).cpu().numpy()
+                    )
         return scores
 
     # -- headline generation -------------------------------------------------------------
@@ -137,24 +145,28 @@ class Seq2SeqAdapter:
         order = sorted(range(len(sources)), key=lambda i: len(sources[i]))
         sorted_sources = [sources[i] for i in order]
 
-        encoded = self.tokenizer(
-            sorted_sources,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-            max_length=self.config.model.max_source_tokens,
-        ).to(self.device)
+        batch_size = self.config.train.batch_size
+        decoded: list[str] = []
         with torch.no_grad():
-            generated = self.model.generate(
-                input_ids=encoded.input_ids,
-                attention_mask=encoded.attention_mask,
-                num_beams=decode.num_beams,
-                num_return_sequences=decode.num_return_sequences,
-                max_new_tokens=decode.max_new_tokens,
-                length_penalty=decode.length_penalty,
-                no_repeat_ngram_size=decode.no_repeat_ngram_size,
-            )
-        decoded = self.tokenizer.batch_decode(generated, skip_special_tokens=True)
+            for start in range(0, len(sorted_sources), batch_size):
+                chunk = sorted_sources[start : start + batch_size]
+                encoded = self.tokenizer(
+                    chunk,
+                    return_tensors="pt",
+                    padding=True,
+                    truncation=True,
+                    max_length=self.config.model.max_source_tokens,
+                ).to(self.device)
+                generated = self.model.generate(
+                    input_ids=encoded.input_ids,
+                    attention_mask=encoded.attention_mask,
+                    num_beams=decode.num_beams,
+                    num_return_sequences=decode.num_return_sequences,
+                    max_new_tokens=decode.max_new_tokens,
+                    length_penalty=decode.length_penalty,
+                    no_repeat_ngram_size=decode.no_repeat_ngram_size,
+                )
+                decoded.extend(self.tokenizer.batch_decode(generated, skip_special_tokens=True))
 
         k = decode.num_return_sequences
         result: list[list[str]] = [[] for _ in sources]

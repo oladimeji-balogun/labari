@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from labari.config import DecodeConfig
+from labari.config import DecodeConfig, TrainConfig
 from labari.constants import LABELS
 
 
@@ -89,6 +89,29 @@ class AdapterConformanceTests:
         langs = [languages[0], languages[1]]
         first = adapter.generate_headlines(texts, langs, decode_config)
         second = adapter.generate_headlines(texts, langs, decode_config)
+        assert first == second
+
+    def test_generate_headlines_output_is_independent_of_batch_size(
+        self, adapter_factory, languages, decode_config
+    ) -> None:
+        # predict processes a whole real dev/test split (hundreds to thousands of rows) in
+        # one call; internally chunking by train.batch_size must not change the result
+        # (order, count, or content) versus a single unchunked batch, or versus a different
+        # chunk size -- found the hard way when the unchunked version OOM'd on a real Kaggle
+        # run against the real dataset (SPEC.md decision log).
+        texts = [
+            "some article text",
+            "another article text",
+            "a third piece of text",
+            "yet a fourth text here",
+        ]
+        langs = [languages[0], languages[1], languages[0], languages[1]]
+
+        one_chunk = adapter_factory(train=TrainConfig(epochs=1, batch_size=100, grad_accum_steps=1))
+        many_chunks = adapter_factory(train=TrainConfig(epochs=1, batch_size=1, grad_accum_steps=1))
+
+        first = one_chunk.generate_headlines(texts, langs, decode_config)
+        second = many_chunks.generate_headlines(texts, langs, decode_config)
         assert first == second
 
     def test_fit_save_load_reproduces_predictions(
