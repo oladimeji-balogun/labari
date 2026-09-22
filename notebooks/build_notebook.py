@@ -131,7 +131,17 @@ def build_notebook(config: Config, git_commit: str | None) -> nbf.NotebookNode:
 
     cells.append(new_markdown_cell("## Setup"))
     installs = " \\\n    ".join(PINNED_INSTALLS)
-    cells.append(new_code_cell(f"%pip install -q \\\n    {installs}"))
+    cells.append(
+        new_code_cell(
+            f"%pip install -q \\\n    {installs}\n\n"
+            "# labari is text-only (no vision or audio models). Kaggle's base image ships\n"
+            "# torchvision/torchaudio built against its own default torch version, which\n"
+            "# conflicts with the exact torch version pinned above -- left in place, that\n"
+            "# conflict can make transformers' lazy-import system fail with a confusing\n"
+            '# "Could not import module" error for a totally unrelated model class.\n'
+            "%pip uninstall -y -q torchvision torchaudio"
+        )
+    )
     cells.append(
         new_code_cell(
             "import torch\n\n"
