@@ -23,6 +23,9 @@ parameter count, then shorter runtime).
    !git clone https://github.com/oladimeji-balogun/labari.git /kaggle/working/labari_repo
    %cd /kaggle/working/labari_repo
    %pip install -q -e ".[train,eval]"
+
+   import sys
+   sys.path.insert(0, "/kaggle/working/labari_repo/src")
    ```
 
    (Requires the repo to be pushed to GitHub first — ask if it isn't yet. Cloning the repo,
@@ -49,15 +52,30 @@ parameter count, then shorter runtime).
    inside it breaks the whole session's notion of "current directory" (every subsequent `!`
    and `%cd` then fails with a `getcwd`/"No such file or directory" error, recoverable only by
    restarting the kernel) -- moving out to a directory that is never deleted, before deleting
-   anything, avoids that.)
+   anything, avoids that.
 
-   To pick up a code change pushed after this cell already ran, re-run this in a new cell
-   instead of re-cloning:
+   The trailing `sys.path.insert(...)` matters too: an editable install's import hook is only
+   picked up automatically at kernel *startup*, not mid-session, so without it `import labari`
+   in a later cell fails with `ModuleNotFoundError: No module named 'labari'` even though this
+   cell's `pip install` completed with no error -- the fix isn't to restart the kernel (that
+   works, but wastes the whole clone+install), it's to put the source directory on `sys.path`
+   directly, in the same cell, so nothing later in this session depends on a restart.)
+
+   To pick up a code change pushed after this cell already ran, in a **fresh kernel that
+   hasn't imported `labari` yet** (e.g. right after a restart), run this instead of re-cloning:
 
    ```python
    !git -C /kaggle/working/labari_repo pull
    %pip install -q -e "/kaggle/working/labari_repo[train,eval]"
+
+   import sys
+   sys.path.insert(0, "/kaggle/working/labari_repo/src")
    ```
+
+   If `labari` was already imported earlier in this same session, this won't pick up the
+   change: Python caches an already-imported module in memory and won't re-read it from disk
+   just because the file changed underneath it, regardless of `sys.path`. Restart the kernel
+   first in that case.
 
 5. Verify the GPU and data path are found:
 

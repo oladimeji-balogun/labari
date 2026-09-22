@@ -66,7 +66,12 @@ def build_bakeoff_notebook() -> nbf.NotebookNode:
             f"!rm -rf {CLONE_DIR}\n"
             f"!git clone {REPO_URL} {CLONE_DIR}\n"
             f"%cd {CLONE_DIR}\n"
-            '%pip install -q -e ".[train,eval]"'
+            '%pip install -q -e ".[train,eval]"\n\n'
+            "# An editable install's import hook is only picked up automatically at kernel\n"
+            "# startup, not mid-session -- add the source directory directly so `import labari`\n"
+            "# works right away in this same session, with no kernel restart needed.\n"
+            "import sys\n\n"
+            f'sys.path.insert(0, "{CLONE_DIR}/src")'
         )
     )
 
