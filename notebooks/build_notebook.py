@@ -130,8 +130,8 @@ def build_notebook(config: Config, git_commit: str | None) -> nbf.NotebookNode:
     )
 
     cells.append(new_markdown_cell("## Setup"))
-    installs = " ".join(PINNED_INSTALLS)
-    cells.append(new_code_cell(f"%pip install -q {installs}"))
+    installs = " \\\n    ".join(PINNED_INSTALLS)
+    cells.append(new_code_cell(f"%pip install -q \\\n    {installs}"))
     cells.append(
         new_code_cell(
             "import torch\n\n"
@@ -169,11 +169,12 @@ def build_notebook(config: Config, git_commit: str | None) -> nbf.NotebookNode:
             for rel_path in [*INIT_FILES, *(m for m, _ in MODULE_ORDER)]
         }
     )
+    package_dirs_literal = "[\n" + "".join(f'    "{d}",\n' for d in package_dirs) + "]"
     cells.append(
         new_code_cell(
             "# `%%writefile` doesn't create parent directories, so make them first.\n"
             "from pathlib import Path\n\n"
-            f"for _dir in {package_dirs!r}:\n"
+            f"for _dir in {package_dirs_literal}:\n"
             "    Path(_dir).mkdir(parents=True, exist_ok=True)\n"
         )
     )
