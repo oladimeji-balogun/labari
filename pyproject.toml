@@ -22,6 +22,10 @@ train = [
     "sentencepiece>=0.2",
     "safetensors>=0.4",
     "protobuf>=4.0",
+    # Not our own dependency, but transformers checks its version at model-load time; an
+    # older one already present in an environment (e.g. Kaggle's base image ships 0.10.0)
+    # fails with "Found an incompatible version of torchao" even though we never import it.
+    "torchao>=0.16.0",
 ]
 eval = [
     "rouge-score>=0.1.2",

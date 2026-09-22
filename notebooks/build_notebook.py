@@ -85,6 +85,7 @@ PINNED_INSTALLS: list[str] = [
     "sentencepiece==0.2.2",
     "safetensors==0.8.0",
     "protobuf==7.36.2",
+    "torchao==0.18.0",
     "rouge-score==0.1.2",
     "bert-score==0.3.13",
 ]
