@@ -1,9 +1,9 @@
 # Labari: DSN LLM Track Project Specification
 
 Version 0.1 (draft for review) | 2026-09-20
-Implementer: Claude | Supervisor and decision-maker: Dimeji
+Author: Dimeji
 
-This document is the single source of truth for the plan. It covers what we are building, why, how the pieces fit, what every component must do, how we test it, and in what order we build it. It contains interfaces and behaviour, not implementation code. Implementation is written by Claude and reviewed against this spec, with Dimeji supervising and approving each milestone.
+This document is the single source of truth for the plan. It covers what we are building, why, how the pieces fit, what every component must do, how we test it, and in what order we build it. It contains interfaces and behaviour, not implementation code. Implementation is reviewed against this spec, with each milestone approved before moving to the next.
 
 Contents
 
@@ -90,9 +90,9 @@ Hausa is about 37 percent of the test set. Pooled scoring means larger languages
 
 ## 2. Working agreement
 
-* Claude writes the implementation code. Dimeji supervises: sets direction, reviews and approves changes, and makes calls Claude is not positioned to make (deadlines, external accounts, what to submit). Claude also writes specs, reviews its own work critically, finds design and correctness problems, and plans experiments.
+* Dimeji sets direction, reviews and approves changes, and makes the calls only a project owner can make (deadlines, external accounts, what to submit). Specs are refined, work is reviewed critically, design and correctness problems are found, and experiments are planned as part of the same process.
 * Each milestone follows the same loop: spec (this document, refined) then build then review then adjust the plan from what real data shows.
-* At each review checkpoint Claude presents: the files changed, the test output, and any questions or surprises. Dimeji reviews against the contracts in this document: interface adherence, edge cases, test quality, naming, hidden coupling, and simplicity, and decides whether to proceed.
+* At each review checkpoint: the files changed, the test output, and any questions or surprises are reviewed against the contracts in this document -- interface adherence, edge cases, test quality, naming, hidden coupling, and simplicity -- before deciding whether to proceed.
 * A milestone is done when its acceptance criteria (section 13) pass, tests are green and lint is clean.
 * This spec changes when the plan changes. Every change is logged in the decision log (section 15).
 
@@ -809,7 +809,7 @@ Status: Agreed means explicitly confirmed by Dimeji; Proposed means put forward 
 | # | Decision | Status |
 |---|---|---|
 | D1 | Local project is the source of truth; the notebook is generated from it | Agreed |
-| D2 | Claude implements and reviews; Dimeji supervises, decides and approves | Agreed |
+| D2 | Work is implemented and reviewed against this spec; Dimeji decides and approves each milestone | Agreed |
 | D3 | Develop locally on a MacBook Pro M1 Max; heavy runs on Kaggle | Agreed |
 | D4 | The adapter is the only model-specific component and emits raw signals (topic log-scores, ranked headline candidates) | Proposed |
 | D5 | One shared model for both tasks, with task and language prefixes | Proposed |
