@@ -35,7 +35,7 @@ def _all_writefile_targets(nb: nbf.NotebookNode) -> list[str]:
 
 def test_build_notebook_writes_every_module_in_order_and_excludes_cli() -> None:
     config = Config(model=ModelConfig(adapter="seq2seq", hf_id="tiny/test"))
-    nb = build_notebook_module.build_notebook(config, git_commit="deadbeef")
+    nb = build_notebook_module.build_notebook(config)
 
     nbf.validate(nb)
 
