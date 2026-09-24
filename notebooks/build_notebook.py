@@ -319,6 +319,18 @@ def build_notebook(config: Config, git_commit: str | None) -> nbf.NotebookNode:
             "pd.read_csv(submission_path).head()\n"
         )
     )
+    cells.append(
+        new_code_cell(
+            "import shutil\n\n"
+            "# Kaggle's own submission mechanisms expect the file at this exact, fixed\n"
+            "# top-level path -- not nested under runs/<timestamp>/, which is ambiguous\n"
+            "# once more than one run directory exists (e.g. after a re-run).\n"
+            'kaggle_working = Path("/kaggle/working")\n'
+            "if kaggle_working.is_dir():\n"
+            '    shutil.copy(submission_path, kaggle_working / "submission.csv")\n'
+            '    print("copied to", kaggle_working / "submission.csv")\n'
+        )
+    )
 
     return nb
 
