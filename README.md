@@ -6,8 +6,7 @@ the Data Science Nigeria AI Bootcamp LLM Track — **DSN Bootcamp Hackathon 2026
 Final result: **4th place, 0.65589** on the completed private leaderboard.
 
 The full plan — architecture, component specs, milestones, decision log, and rules — lives in
-[`docs/SPEC.md`](docs/SPEC.md). The competition brief is in
-[`docs/DSN_LLM_Track_Project_Brief.pdf`](docs/DSN_LLM_Track_Project_Brief.pdf). Kaggle-specific
+[`docs/SPEC.md`](docs/SPEC.md). The competition brief belongs to the organisers and is not redistributed here. Kaggle-specific
 setup notes are in [`docs/kaggle_bakeoff.md`](docs/kaggle_bakeoff.md).
 
 Do not download MasakhaNEWS directly; use only the `train.csv`, `dev.csv`, `test.csv` files
